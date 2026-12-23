@@ -236,6 +236,8 @@ actions:
         data:
           message: '{{ line }}'
           tts_entity_id: '{{ tts_entity }}'
+        # an offline speaker must not drop the alerts for the remaining sensors
+        continue_on_error: true
 
 mode: queued
 max: 10
