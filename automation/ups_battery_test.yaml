@@ -386,9 +386,12 @@ actions:
   - action: persistent_notification.create
     data: {notification_id: '{{ nid }}', title: '{{ title }}', message: '{{ message }}'}
   - sequence: !input notify
+  # A lost acknowledgement raises although the plug did switch: stopping here would
+  # leave the UPS on battery with no floor. The wait below tells the two apart.
   - action: switch.turn_off
     target:
       entity_id: '{{ plug }}'
+    continue_on_error: true
   - wait_template: >-
       {{ is_state(online, 'off') if online.startswith('binary_sensor.')
          else (states(online).split() | select('in', ['OB', 'ONBATT']) | list | count > 0
@@ -467,8 +470,10 @@ actions:
         ' — stopped by hand' if stopped else ((', cut short: a downstream UPS went on battery'
         if down_dropped else ', cut short: battery reading lost' if lost
         else ', cut short at the ' ~ abort_battery ~ '% floor') if cut_short else '') }}. {{
-        'Mains restored.' if mains_back else 'Plug switched on but the UPS still reports
-        no mains after 5 min — check it now.' }} Load {{ load_now }}, {{ runtime_now }} runtime.{{ down_now }}
+        'Mains restored.' if mains_back else ('Plug switched on but the UPS still reports
+        no mains after 5 min — check it now.' if is_state(plug, 'on') else 'The plug could
+        not be switched back on (' ~ states(plug) ~ ') — restore it by hand now.') }} Load {{ load_now }},
+        {{ runtime_now }} runtime.{{ down_now }}
       important: '{{ cut_short or not mains_back }}'
   - action: persistent_notification.create
     data: {notification_id: '{{ nid }}', title: '{{ title }}', message: '{{ message }}'}
