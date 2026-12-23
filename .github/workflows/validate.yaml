@@ -28,3 +28,4 @@ jobs:
           python-version: '3.14'
       - run: pip install homeassistant==2026.10.2
       - run: python .github/scripts/validate_blueprints.py automation/*.yaml
+      - run: python tests/test_faults.py

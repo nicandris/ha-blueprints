@@ -23,4 +23,5 @@ Home Assistant blueprints by nicandris. The Aqara H2 blueprints are based on
 ## Validation
 
 CI runs `yamllint --strict .` and loads every blueprint with Home Assistant's own
-blueprint and automation schemas (`.github/scripts/validate_blueprints.py`).
+blueprint and automation schemas (`.github/scripts/validate_blueprints.py`), then runs the fault cases in
+`tests/test_faults.py` on Home Assistant's automation engine.
