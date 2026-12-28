@@ -120,7 +120,6 @@ blueprint:
           selector: { action: {} }
 
 mode: !input run_mode
-max_exceeded: silent
 
 triggers:
   - trigger: state
