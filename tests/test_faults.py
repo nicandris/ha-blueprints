@@ -32,6 +32,7 @@ async def start(config_dir, name, inputs, services):
     loader.async_setup(hass)
     translation.async_setup(hass)
     hass.config_entries = ConfigEntries(hass, {})
+    await hass.config_entries.async_initialize()  # the entity registry waits for this since 2026.12
     for registry in (area_registry, floor_registry, label_registry, device_registry, entity_registry):
         if hasattr(registry, "async_setup"):
             registry.async_setup(hass)
