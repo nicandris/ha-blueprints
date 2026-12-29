@@ -4,17 +4,19 @@ Usage: python tests/test_faults.py   (needs `pip install homeassistant`)
 """
 
 import asyncio
+import datetime
 import pathlib
 import sys
 import tempfile
 
 from homeassistant import loader
 from homeassistant.config_entries import ConfigEntries
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import area_registry, condition, device_registry, entity_registry, trigger
 from homeassistant.helpers import floor_registry, label_registry, translation
 from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
 
 ROOT = pathlib.Path(__file__).parent.parent
 
@@ -120,6 +122,37 @@ async def test_threshold_failed_announcement_does_not_drop_other_sensors():
         await hass.services.async_call("automation", "trigger", {"entity_id": "automation.t"}, blocking=True)
         await hass.async_block_till_done()
         await hass.async_stop(force=True)
+    assert alerts == ["sensor.a", "sensor.b"], alerts
+
+
+async def test_threshold_cooldown_is_per_sensor():
+    """b still alerts right after a; a itself stays quiet when it crosses again."""
+    alerts, asked = [], []
+
+    async def alert(call):
+        alerts.append(call.data["sensor"])
+
+    async def recorded(call):
+        """sensor.a was past its threshold long enough a minute ago, sensor.b never was."""
+        entity = call.data["entity_id"][0] if isinstance(call.data["entity_id"], list) else call.data["entity_id"]
+        asked.append(entity)
+        now = dt_util.utcnow()
+        at = [(now - datetime.timedelta(seconds=s)).isoformat() for s in (300, 60, 40, 1)]
+        states = ["10", "25" if entity == "sensor.a" else "10", "10", "25"]
+        return {"history": {entity: [{"start": s, "end": s, "state": v} for s, v in zip(at, states)]}}
+
+    with tempfile.TemporaryDirectory() as config_dir:
+        hass = await start(config_dir, "sensor_threshold_alert.yaml", {
+            "sensors": ["sensor.a", "sensor.b"], "threshold": 20, "duration": {"seconds": 0.1},
+            "alert": [{"action": "test.alert", "data": {"sensor": "{{ sensor }}"}}],
+        }, {"test.alert": alert})
+        hass.services.async_register("recorder", "get_history", recorded, supports_response=SupportsResponse.ONLY)
+        for sensor, value in (("a", 10), ("b", 10), ("a", 25), ("b", 25), ("a", 10), ("a", 25)):
+            hass.states.async_set(f"sensor.{sensor}", str(value))
+            await asyncio.sleep(0.4)
+            await hass.async_block_till_done()
+        await hass.async_stop(force=True)
+    assert asked == ["sensor.b", "sensor.a"], asked
     assert alerts == ["sensor.a", "sensor.b"], alerts
 
 
