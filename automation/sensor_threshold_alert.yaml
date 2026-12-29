@@ -11,7 +11,7 @@ blueprint:
     "Re-alert while still past the threshold").
   domain: automation
   homeassistant:
-    min_version: 2026.10.0
+    min_version: 2026.12.0
   source_url: https://github.com/nicandris/ha-blueprints/blob/main/automation/sensor_threshold_alert.yaml
   input:
     detection:
@@ -51,8 +51,9 @@ blueprint:
         cooldown:
           name: Don't repeat within
           description: >-
-            After an alert, stay quiet this long. Applies to the whole automation,
-            not per sensor — a second room alerting inside the window is skipped.
+            After an alert, stay quiet about that sensor this long. Other sensors
+            still alert when they cross their threshold. Needs the recorder to keep
+            the sensors' states; without them one alert silences all sensors.
           default: {hours: 5, minutes: 0, seconds: 0}
           selector:
             duration: {}
@@ -134,6 +135,7 @@ trigger_variables:
   shared_threshold: !input threshold
   overrides: !input overrides
   cooldown: !input cooldown
+  duration: !input duration
 
 triggers:
 - trigger: numeric_state
@@ -166,14 +168,15 @@ variables:
       {%- if (v > t if direction == 'above' else v < t) %}{% set ns.found = ns.found + [s] %}{% endif %}
     {%- endfor %}
     {{- ns.found }}
+  in_cooldown: >-
+    {{ as_timestamp(now()) - as_timestamp(this.attributes.last_triggered, 0)
+       < timedelta(**cooldown).total_seconds() }}
   targets: "{{ [trigger.entity_id] if trigger.id == 'crossed' else past }}"
 
 conditions:
 - condition: template
-  alias: Outside the cooldown since the last alert
-  value_template: >-
-    {{ as_timestamp(now()) - as_timestamp(this.attributes.last_triggered, 0)
-       >= timedelta(**cooldown).total_seconds() }}
+  alias: Outside the cooldown, or one sensor crossing (checked on its own below)
+  value_template: "{{ trigger.id == 'crossed' or not in_cooldown }}"
 - condition: template
   alias: A sensor to alert on
   value_template: '{{ targets | count > 0 }}'
@@ -190,6 +193,42 @@ actions:
       level: warning
       logger: blueprints.sensor_threshold_alert
       message: '{{ this.entity_id }}: per-sensor thresholds must be a mapping, ignored.'
+# Some sensor alerted recently, and nothing remembers which one. So replay this sensor's
+# own recorded states: every stay past the threshold that lasted long enough was an alert,
+# unless it fell inside the cooldown of the one before. Survives restarts, needs no helper.
+- if:
+  - condition: template
+    value_template: "{{ trigger.id == 'crossed' and in_cooldown }}"
+  then:
+  - action: recorder.get_history
+    data:
+      entity_id: '{{ trigger.entity_id }}'
+      start_time: '{{ now() - 4 * timedelta(**cooldown) }}'
+      allow_truncation: true
+    response_variable: recorded
+    continue_on_error: true
+- condition: template
+  # Not inside the `then` above: there it would only end that block, not the run.
+  alias: This sensor itself did not alert within the cooldown
+  value_template: >-
+    {%- set limit = limits.get(trigger.entity_id | default(''), shared_threshold) | float(shared_threshold) %}
+    {%- set gap = timedelta(**cooldown).total_seconds() %}
+    {%- set hold = timedelta(**duration).total_seconds() %}
+    {%- set rows = (recorded | default({}, true)).get('history', {}).get(trigger.entity_id | default(''), []) %}
+    {%- set ns = namespace(since=none, last=none) %}
+    {%- for r in rows %}
+    {%- if is_number(r.state) and (r.state | float > limit if direction == 'above' else r.state | float < limit) %}
+    {%- if ns.since is none %}{% set ns.since = as_timestamp(r.start) %}{% endif %}
+    {%- elif ns.since is not none %}
+    {%- set hit = ns.since + hold %}
+    {%- if as_timestamp(r.start) >= hit and (ns.last is none or hit - ns.last >= gap) %}
+    {%- set ns.last = hit %}
+    {%- endif %}
+    {%- set ns.since = none %}
+    {%- endif %}
+    {%- endfor %}
+    {{- trigger.id != 'crossed' or not in_cooldown
+         or rows | count > 0 and (ns.last is none or as_timestamp(now()) - ns.last >= gap) }}
 - variables:
     tts_entity: !input tts_entity
     speaker: !input speaker

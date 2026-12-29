@@ -16,7 +16,7 @@ Home Assistant blueprints by nicandris. The Aqara H2 blueprints are based on
 | Blueprint | Home Assistant | Needs |
 |---|---|---|
 | UPS battery test | 2024.10+ | A switch feeding the UPS mains; UPS battery, load and runtime sensors plus an online binary sensor or status sensor (e.g. the [NUT](https://www.home-assistant.io/integrations/nut/) integration) |
-| Sensor threshold alert | 2026.10+ | Optional: [Music Assistant](https://www.home-assistant.io/integrations/music_assistant/) player and a TTS engine for announcements; an [AI Task](https://www.home-assistant.io/integrations/ai_task/) entity for AI lines |
+| Sensor threshold alert | 2026.12+ | Optional: [Music Assistant](https://www.home-assistant.io/integrations/music_assistant/) player and a TTS engine for announcements; an [AI Task](https://www.home-assistant.io/integrations/ai_task/) entity for AI lines |
 | Appliance alert | 2026.10+ | Same optional announcement and AI Task pieces as above |
 | Aqara H2 double / single rocker | 2024.10+ | [Zigbee2MQTT](https://www.zigbee2mqtt.io/) with the switch's `action` event entity (MQTT integration) |
 
